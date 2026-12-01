@@ -12,8 +12,8 @@
 package inferred
 
 import (
-	"encoding/json"
 	"fmt"
+	json "github.com/openvaultdb/openvaultdb-go/internal/jsoncompat"
 	"os"
 	"path/filepath"
 	"sync"

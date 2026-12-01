@@ -2,9 +2,9 @@ package core
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	json "github.com/openvaultdb/openvaultdb-go/internal/jsoncompat"
 	"io"
 	"reflect"
 	"sort"

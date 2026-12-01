@@ -2,9 +2,9 @@ package server
 
 import (
 	"embed"
-	"encoding/json"
 	"errors"
 	"fmt"
+	json "github.com/openvaultdb/openvaultdb-go/internal/jsoncompat"
 	"html/template"
 	"net/http"
 	"net/url"

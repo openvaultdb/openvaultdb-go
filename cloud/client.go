@@ -4,9 +4,9 @@ package cloud
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
+	json "github.com/openvaultdb/openvaultdb-go/internal/jsoncompat"
 	"io"
 	"net"
 	"net/http"

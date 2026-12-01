@@ -2,8 +2,8 @@ package providerreads
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
+	json "github.com/openvaultdb/openvaultdb-go/internal/jsoncompat"
 	"github.com/openvaultdb/openvaultdb-go/pkg/license"
 	"net/url"
 	"regexp"

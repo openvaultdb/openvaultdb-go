@@ -3,6 +3,7 @@ package providerreads
 import (
 	"encoding/json"
 	"errors"
+	jsoncodec "github.com/openvaultdb/openvaultdb-go/internal/jsoncompat"
 	"math"
 	"os"
 	"reflect"
@@ -730,7 +731,7 @@ func TestProviderReadsCoverageURLAndDecoders(t *testing.T) {
 	if err := safeURL("https://example.com/path?q=%ZZ"); err == nil || !strings.Contains(err.Error(), "invalid URL escape") {
 		t.Fatalf("expected invalid URL escape, got: %v", err)
 	}
-	if _, err := readJSON(json.NewDecoder(strings.NewReader("{\"a\": 1,"))); err == nil {
+	if _, err := readJSON(jsoncodec.NewDecoder(strings.NewReader("{\"a\": 1,"))); err == nil {
 		t.Fatal("expected error from incomplete JSON")
 	}
 }

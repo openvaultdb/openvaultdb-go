@@ -4,8 +4,8 @@ package authorizationapi
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
+	json "github.com/openvaultdb/openvaultdb-go/internal/jsoncompat"
 	"io"
 	"reflect"
 	"strings"

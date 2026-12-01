@@ -1,7 +1,7 @@
 package server
 
 import (
-	"encoding/json"
+	json "github.com/openvaultdb/openvaultdb-go/internal/jsoncompat"
 	"math"
 	"reflect"
 	"strconv"
