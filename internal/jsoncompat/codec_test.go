@@ -320,3 +320,26 @@ func TestMigrationMutableBufferAndCallbackFailure(t *testing.T) {
 		t.Fatalf("number callback lost read failure or mutated target: %v/%#v", err, value)
 	}
 }
+
+func TestMigrationDecodeReaderErrorIdentity(t *testing.T) {
+	for _, raw := range []string{"", `{`, `{"x":`, `{"x":"partial`} {
+		for _, readErr := range []error{io.EOF, errReadFixture, io.ErrUnexpectedEOF, fmt.Errorf("wrapped: %w", io.ErrUnexpectedEOF), fmt.Errorf("wrapped: %w", io.ErrClosedPipe)} {
+			t.Run(fmt.Sprintf("%q/%v", raw, readErr), func(t *testing.T) {
+				old := legacy.NewDecoder(&oneRead{raw, readErr})
+				got := NewDecoder(&oneRead{raw, readErr})
+				var a, b any = "unchanged", "unchanged"
+				ae, be := got.Decode(&a), old.Decode(&b)
+				same(t, "reader Decode value", a, b)
+				same(t, "reader Decode error", ae, be)
+				if readErr != io.EOF && ae != readErr {
+					t.Fatalf("reader error identity changed: got %T:%v want %T:%v", ae, ae, readErr, readErr)
+				}
+				second := got.Decode(&a)
+				same(t, "reader repeated Decode error", second, old.Decode(&b))
+				if second != ae {
+					t.Fatal("reader failure did not latch exact error identity")
+				}
+			})
+		}
+	}
+}

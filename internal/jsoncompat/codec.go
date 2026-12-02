@@ -74,7 +74,7 @@ func (d *Decoder) Decode(value any) error {
 	raw, err := d.dec.ReadValue()
 	if err != nil {
 		var syntax *jsontext.SyntacticError
-		if errors.As(err, &syntax) && errors.Is(err, io.ErrUnexpectedEOF) {
+		if errors.As(err, &syntax) && syntax.Err == io.ErrUnexpectedEOF {
 			d.err = io.ErrUnexpectedEOF
 			return d.err
 		}
