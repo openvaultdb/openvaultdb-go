@@ -139,8 +139,16 @@ func same(t *testing.T, what string, got, want any) {
 			}
 		case *legacy.UnsupportedValueError:
 			y := b.(*legacy.UnsupportedValueError)
-			if x.Str != y.Str || x.Value.Type() != y.Value.Type() || fmt.Sprint(x.Value.Interface()) != fmt.Sprint(y.Value.Interface()) {
-				t.Fatalf("%s value error", what)
+			if x.Str != y.Str || x.Value.IsValid() != y.Value.IsValid() {
+				t.Fatalf("%s value error validity: got %#v want %#v", what, x, y)
+			}
+			if x.Value.IsValid() {
+				if x.Value.Type() != y.Value.Type() || x.Value.CanInterface() != y.Value.CanInterface() {
+					t.Fatalf("%s value error type: got %#v want %#v", what, x, y)
+				}
+				if x.Value.CanInterface() && fmt.Sprint(x.Value.Interface()) != fmt.Sprint(y.Value.Interface()) {
+					t.Fatalf("%s value error payload: got %#v want %#v", what, x, y)
+				}
 			}
 		}
 		return
@@ -186,25 +194,45 @@ func TestMigrationDecoderOracle(t *testing.T) {
 			}
 		}
 	}
+	// Injected reader failures have a stable SDK contract: preserve the exact
+	// error, including wrappers. Go 1.27.0's std Token incorrectly normalizes
+	// reader ErrUnexpectedEOF to EOF (or strips its wrapper); 1.27.4 preserves
+	// the reader error. Ordinary syntax and EOF remain std-oracle checked above.
 	for _, raw := range []string{"", `{`, `1`, `"x`} {
 		for _, re := range []error{errReadFixture, io.ErrUnexpectedEOF, fmt.Errorf("wrapped: %w", io.ErrUnexpectedEOF)} {
-			old := legacy.NewDecoder(&oneRead{raw, re})
 			got := NewDecoder(&oneRead{raw, re})
 			a, ae := got.Token()
-			b, be := old.Token()
-			same(t, "reader token value", a, b)
-			same(t, "reader token error", ae, be)
+			var value any
+			wantErr := re
+			if raw == "{" {
+				value, wantErr = legacy.Delim('{'), nil
+			}
+			what := fmt.Sprintf("reader token raw=%q readErr=%v", raw, re)
+			same(t, what+" value", a, value)
+			same(t, what+" error", ae, wantErr)
+			if ae != wantErr {
+				t.Fatalf("%s changed reader error identity: got %p want %p", what, ae, wantErr)
+			}
 		}
 	}
 	for _, raw := range []string{"", `{`, `{"x":`, `{"x":{} ,`, `{"x":]`, `1`} {
 		for _, re := range []error{io.EOF, errReadFixture, io.ErrUnexpectedEOF, fmt.Errorf("wrapped: %w", io.ErrUnexpectedEOF)} {
-			old := legacy.NewDecoder(&oneRead{raw, re})
 			got := NewDecoder(&oneRead{raw, re})
-			same(t, "reader More", got.More(), old.More())
+			what := fmt.Sprintf("reader after More raw=%q readErr=%v", raw, re)
+			same(t, what+" More", got.More(), raw != "" || re != io.EOF)
 			a, ae := got.Token()
-			b, be := old.Token()
-			same(t, "after More value", a, b)
-			same(t, "after More error", ae, be)
+			var value any
+			wantErr := re
+			if strings.HasPrefix(raw, "{") {
+				value, wantErr = legacy.Delim('{'), nil
+			} else if raw == "1" && re == io.EOF {
+				value, wantErr = float64(1), nil
+			}
+			same(t, what+" value", a, value)
+			same(t, what+" error", ae, wantErr)
+			if ae != wantErr {
+				t.Fatalf("%s changed reader error identity: got %p want %p", what, ae, wantErr)
+			}
 		}
 	}
 	for _, raw := range []string{`{"other":1,"Count":2}`, `{"NAME":"x","Count":2}`, `{"Name":"x","Count":2,"other":1}`, `{"Count":1.5}`, `{"Count":1} {}x`, `{"Count":null}`, `{"Count":2,"Count":3}`} {
