@@ -1,8 +1,8 @@
 package core
 
 import (
-	"encoding/json"
 	"fmt"
+	json "github.com/openvaultdb/openvaultdb-go/internal/jsoncompat"
 	"time"
 
 	"github.com/dal-go/dalgo/dal"

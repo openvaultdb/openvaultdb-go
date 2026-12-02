@@ -1,7 +1,7 @@
 package core
 
 import (
-	"encoding/json"
+	json "github.com/openvaultdb/openvaultdb-go/internal/jsoncompat"
 
 	"github.com/openvaultdb/openvaultdb-go/pkg/schema"
 )

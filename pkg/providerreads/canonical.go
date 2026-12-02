@@ -5,8 +5,8 @@ package providerreads
 import (
 	"bytes"
 	"crypto/sha256"
-	"encoding/json"
 	"fmt"
+	json "github.com/openvaultdb/openvaultdb-go/internal/jsoncompat"
 	"math"
 	"reflect"
 	"sort"

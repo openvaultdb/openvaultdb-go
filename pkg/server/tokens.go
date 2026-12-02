@@ -1,8 +1,8 @@
 package server
 
 import (
-	"encoding/json"
 	"github.com/dal-go/dalgo/access"
+	json "github.com/openvaultdb/openvaultdb-go/internal/jsoncompat"
 	"net/http"
 	"time"
 
