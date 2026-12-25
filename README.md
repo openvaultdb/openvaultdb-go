@@ -95,7 +95,8 @@ to inspect the private catalog.
 Authentication is off by default (local dev). Enable it with `ovdb serve --auth`:
 the owner token is taken from `--owner-token` / `$OVDB_OWNER_TOKEN` (or generated
 and printed), and apps obtain scoped tokens through the consent flow at
-`/authorize` + `/token` — see the Authentication section in [docs/api.md](docs/api.md).
+`/authorize` + `/token` (`/authorize` only on a loopback listen address) — see the
+Authentication section in [docs/api.md](docs/api.md).
 
 ### 4. Try the API
 

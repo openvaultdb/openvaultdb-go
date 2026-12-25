@@ -335,7 +335,7 @@ func TestCapabilityOfACollectionHoldsUnderEverySpelling(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			f := startSQLNames(t, server.WithAuth(&auth.Config{OwnerToken: ownerToken, Store: store}))
+			f := startSQLNames(t, server.WithAuth(&auth.Config{OwnerToken: ownerToken, Store: store}), server.WithAuthorizePage("127.0.0.1:0"))
 			token := connectFlow(t, f.ts, "records:read:"+c.grant+",records:write:"+c.grant+",records:delete:"+c.grant)
 			for _, spelling := range []string{"Order Details", `"Order Details"`} {
 				collection := url.PathEscape(spelling)

@@ -59,7 +59,13 @@ without a token, but hide the database catalog and profiles:
   `/tugql` accepts a collection-scoped grant after validating its target. Missing/invalid token → `401 unauthorized`;
   insufficient capability → `403 forbidden`.
 
-Connect flow (OAuth-style, dev consent page):
+Connect flow (OAuth-style, dev consent page). The page signs nobody in, so `/authorize` is served
+only when the program that runs the server states a loopback listen address
+(`server.WithAuthorizePage`). It is off when no address is stated, on `0.0.0.0`, `[::]`, any other
+address or a Unix socket, when the public origin is not loopback, and for a request with a
+non-loopback `Host` or a forwarding header. When it is off, `/authorize` answers
+`403 authorize_disabled` with the reason and discovery has no `authorizeEndpoint`; `/token`,
+`/v1/tokens` and issued tokens work as before:
 
 ```
 GET  /authorize?client_id=app&redirect_uri=<abs-url>&db=<id>&capabilities=records:read,records:write:notes&state=s

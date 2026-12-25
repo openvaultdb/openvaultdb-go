@@ -83,7 +83,7 @@ func (s *Server) validateConnect(v url.Values) (consentView, string) {
 
 // handleWellKnown implements GET /.well-known/openvaultdb: discovery of the
 // protocol version, the query profile and, when auth is enabled, the connect
-// endpoints or, when it is not, the mounted databases.
+// endpoints this request can use or, when it is not, the mounted databases.
 func (s *Server) handleWellKnown(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	doc := map[string]any{
@@ -94,7 +94,9 @@ func (s *Server) handleWellKnown(w http.ResponseWriter, r *http.Request) {
 		"query":       s.queryProfile(),
 	}
 	if s.authCfg != nil {
-		doc["authorizeEndpoint"] = "/authorize"
+		if s.servesAuthorizePage(r) {
+			doc["authorizeEndpoint"] = "/authorize"
+		}
 		doc["tokenEndpoint"] = "/token"
 	} else {
 		origin := s.humanOrigin(r)

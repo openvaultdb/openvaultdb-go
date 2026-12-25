@@ -165,6 +165,10 @@ production-hosting ready — no TLS, no rate limits, no audit log):
 - App tokens via consent → one-time code (5 min) → opaque bearer token (1 h).
   Grants persist with SHA-256 token hashes only (`--auth-store`, mode 0600),
   so the grants file never contains usable credentials.
+- The consent page approves without signing anyone in, so it is served only when
+  the embedding program states a loopback listen address, and never for a request
+  that is visibly forwarded. A reverse proxy on the same machine that sends
+  neither its public `Host` nor a forwarding header cannot be detected.
 - Capabilities follow the spec taxonomy with optional collection scoping;
   a collection-scoped grant is checked against every collection a TugQL
   document reads (the root, each join, each subquery), and the request is a

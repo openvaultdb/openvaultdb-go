@@ -52,6 +52,9 @@ type Server struct {
 	createMu sync.Mutex // serializes runtime database creation end-to-end
 
 	authCfg             *auth.Config // nil = auth disabled (local-dev default)
+	authorizePage       bool         // WithAuthorizePage was given
+	authorizeListenAddr string       // the listen address it was given
+	authorizePageErr    error        // why the requested page is refused
 	corsCfg             *CORSConfig  // nil = CORS disabled (no headers added)
 	dataDir             string       // "" = runtime database creation disabled
 	readOnly            bool         // reject all routes that mutate server or database state
@@ -98,8 +101,9 @@ func WithLogger(logger *slog.Logger) Option {
 	}
 }
 
-// WithAuth enables authentication: the connect flow endpoints are served and
-// every data/admin request must carry the owner token or a scoped app token.
+// WithAuth enables authentication: the token endpoints are served and every
+// data/admin request must carry the owner token or a scoped app token. The
+// consent page of the connect flow also needs WithAuthorizePage.
 func WithAuth(cfg *auth.Config) Option {
 	return func(s *Server) { s.authCfg = cfg }
 }
@@ -153,6 +157,7 @@ func New(version string, dbs map[string]*core.Database, opts ...Option) *Server 
 	s.dbs = maps.Clone(s.dbs)
 	s.readProfileErr = s.validateReadProfiles()
 	s.rightsErr = s.validateSourceRights()
+	s.authorizePageErr = s.validateAuthorizePage()
 	s.providerProfileErr = s.validateProviderProfiles()
 	for _, db := range s.dbs {
 		if err := db.ValidateRetentionCache(); err != nil {
@@ -399,8 +404,8 @@ func (s *Server) handler() http.Handler {
 	mux.HandleFunc("GET /v1/databases/{db}/access/layers", s.handleAccessLayers)
 	mux.HandleFunc("GET /v1/databases/{db}/access/policies", s.handleAccessPolicies)
 	if s.authCfg != nil {
-		mux.HandleFunc("GET /authorize", s.handleAuthorizeGet)
-		mux.HandleFunc("POST /authorize", s.handleAuthorizePost)
+		mux.HandleFunc("GET /authorize", s.authorizePageOnly(s.handleAuthorizeGet))
+		mux.HandleFunc("POST /authorize", s.authorizePageOnly(s.handleAuthorizePost))
 		mux.HandleFunc("POST /token", s.handleToken)
 		mux.HandleFunc("POST /v1/tokens", s.handleTokensCreate)
 		mux.HandleFunc("GET /v1/tokens", s.handleTokensList)
