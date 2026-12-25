@@ -46,7 +46,7 @@ func (s *Server) validateAuthorizePage() error {
 		return fmt.Errorf("listen address %q: %s", s.authorizeListenAddr, authorizePageRule)
 	}
 	if s.publicOrigin != "" {
-		if origin, err := url.Parse(s.publicOrigin); err != nil || !isLoopbackHost(origin.Hostname()) {
+		if origin, err := url.Parse(s.publicOrigin); err != nil || !isLoopbackName(origin.Hostname()) {
 			return fmt.Errorf("public origin %q: %s", s.publicOrigin, authorizePageRule)
 		}
 	}
@@ -85,7 +85,7 @@ func isForwardingHeader(name string) bool {
 // hasLoopbackHost reports whether r was sent to a loopback name of this machine,
 // or by an embedder that names no Host.
 func hasLoopbackHost(r *http.Request) bool {
-	return r.Host == "" || isLoopbackHost((&url.URL{Host: r.Host}).Hostname())
+	return r.Host == "" || isLoopbackName((&url.URL{Host: r.Host}).Hostname())
 }
 
 // pageCodePrefix marks a code that the page issued, for refusesPageCode.
@@ -111,6 +111,18 @@ func (s *Server) authorizePageOnly(next http.HandlerFunc) http.HandlerFunc {
 func isLoopbackAddr(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	return err == nil && isLoopbackHost(host)
+}
+
+// isLoopbackName reports whether a browser reaches host on this machine. Nobody
+// can register a name under .localhost (RFC 6761), so no site can rebind one.
+// A listen address uses the stricter isLoopbackHost: the system resolver, and not
+// a browser, decides which interface such a name binds.
+func isLoopbackName(host string) bool {
+	const suffix = ".localhost"
+	if n := len(host) - len(suffix); n > 0 && strings.EqualFold(host[n:], suffix) {
+		return true
+	}
+	return isLoopbackHost(host)
 }
 
 func isLoopbackHost(host string) bool {

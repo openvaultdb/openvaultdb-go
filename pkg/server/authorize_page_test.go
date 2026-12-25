@@ -222,6 +222,20 @@ func TestAuthorizePage_LoopbackListenAddress(t *testing.T) {
 		s, _ := consentFixture(t, server.WithAuthorizePage("127.0.0.1:6832"), server.WithPublicOrigin("http://localhost:6832"))
 		assertConsent(t, inProcess(s.Handler()))
 	})
+	// Names under .localhost are reserved for this machine (RFC 6761).
+	for _, host := range []string{"localhost:6832", "ovdb.localhost:6832", "OVDB.LocalHost", "a.b.localhost"} {
+		t.Run("Host "+host, func(t *testing.T) {
+			s, _ := consentFixture(t, server.WithAuthorizePage("127.0.0.1:6832"), server.WithPublicOrigin("http://"+host))
+			do := inProcess(s.Handler())
+			assertConsent(t, func(r *http.Request) *http.Response {
+				r.Host = host
+				if r.Header.Get("Origin") != "" {
+					r.Header.Set("Origin", "http://"+host)
+				}
+				return do(r)
+			})
+		})
+	}
 	// An embedder that signs people in itself runs the page with a request it
 	// builds, which has no Host.
 	t.Run("in-process request without a Host", func(t *testing.T) {
@@ -255,6 +269,7 @@ func TestAuthorizePage_RefusedListenAddress(t *testing.T) {
 		"private address":      {server.WithAuthorizePage("192.168.1.10:6832")},
 		"public IPv6 address":  {server.WithAuthorizePage("[2001:db8::1]:6832")},
 		"host name":            {server.WithAuthorizePage("vault.example:6832")},
+		"name under localhost": {server.WithAuthorizePage("ovdb.localhost:6832")},
 		"Unix socket":          {server.WithAuthorizePage("/run/ovdb.sock")},
 		"public origin":        {server.WithAuthorizePage("127.0.0.1:6832"), server.WithPublicOrigin("https://vault.example")},
 		"unreadable origin":    {server.WithPublicOrigin("http://[::1"), server.WithAuthorizePage("127.0.0.1:6832")},
@@ -378,10 +393,12 @@ func TestAuthorizePage_CodeIsExchangedOnLoopbackHostOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	code := location.Query().Get("code")
-	if status := exchange(code, "rebound.example"); status != http.StatusForbidden {
-		t.Errorf("page code on a public Host: %d", status)
+	for _, host := range []string{"rebound.example", "ovdb.localhost.example", "evillocalhost", ".localhost"} {
+		if status := exchange(code, host); status != http.StatusForbidden {
+			t.Errorf("page code on Host %q: %d", host, status)
+		}
 	}
-	if status := exchange(code, "localhost:6832"); status != http.StatusOK {
+	if status := exchange(code, "ovdb.localhost:6832"); status != http.StatusOK {
 		t.Errorf("page code on a loopback Host: %d", status)
 	}
 	caps, err := auth.ParseCapabilities("records:read")

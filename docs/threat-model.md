@@ -173,7 +173,8 @@ production-hosting ready — no TLS, no rate limits, no audit log):
   a proxy.
 - An approval that another origin made the browser send is refused, and a code of
   the page is exchanged at `/token` only on a loopback `Host`, so that a site
-  which rebinds its DNS name to this machine cannot redeem it. Codes and tokens
+  which rebinds its DNS name to this machine cannot redeem it. Names under
+  `.localhost` count as loopback: nobody can register one (RFC 6761). Codes and tokens
   issued in another way do not have this rule.
 - Capabilities follow the spec taxonomy with optional collection scoping;
   a collection-scoped grant is checked against every collection a TugQL
