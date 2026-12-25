@@ -45,6 +45,7 @@ storage:
 	}
 	srv := server.New("test", map[string]*core.Database{"dev": db},
 		server.WithAuth(&auth.Config{OwnerToken: ownerToken, Store: store}),
+		server.WithAuthorizePage("127.0.0.1:0"),
 		server.WithDataDir(dataDir))
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)

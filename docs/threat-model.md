@@ -165,6 +165,17 @@ production-hosting ready — no TLS, no rate limits, no audit log):
 - App tokens via consent → one-time code (5 min) → opaque bearer token (1 h).
   Grants persist with SHA-256 token hashes only (`--auth-store`, mode 0600),
   so the grants file never contains usable credentials.
+- The consent page approves without signing anyone in, so it is served only when
+  the embedding program states a loopback listen address, and never for a request
+  that is visibly forwarded. A reverse proxy that adds no forwarding header
+  cannot be detected, whether it sends a loopback `Host` of its own or keeps the
+  `Host` of the client, who can send `localhost`: do not enable the page behind
+  a proxy.
+- An approval that another origin made the browser send is refused, and a code of
+  the page is exchanged at `/token` only on a loopback `Host`, so that a site
+  which rebinds its DNS name to this machine cannot redeem it. Names under
+  `.localhost` count as loopback: nobody can register one (RFC 6761). Codes and tokens
+  issued in another way do not have this rule.
 - Capabilities follow the spec taxonomy with optional collection scoping;
   a collection-scoped grant is checked against every collection a TugQL
   document reads (the root, each join, each subquery), and the request is a
@@ -172,8 +183,7 @@ production-hosting ready — no TLS, no rate limits, no audit log):
   enumerate databases; `/v1/status` redacts the
   database list for non-owners.
 - Remaining gaps for hosted use: no user identity (OIDC/passkeys per spec),
-  no refresh/rotation, consent page has no CSRF protection (dev-only flow),
-  tokens transit in clear without TLS termination in front.
+  no refresh/rotation, tokens transit in clear without TLS termination in front.
 
 
 ## PostgreSQL engine (2026-07-09)

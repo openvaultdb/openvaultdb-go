@@ -83,7 +83,7 @@ func (s *Server) validateConnect(v url.Values) (consentView, string) {
 
 // handleWellKnown implements GET /.well-known/openvaultdb: discovery of the
 // protocol version, the query profile and, when auth is enabled, the connect
-// endpoints or, when it is not, the mounted databases.
+// endpoints this request can use or, when it is not, the mounted databases.
 func (s *Server) handleWellKnown(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	doc := map[string]any{
@@ -94,7 +94,9 @@ func (s *Server) handleWellKnown(w http.ResponseWriter, r *http.Request) {
 		"query":       s.queryProfile(),
 	}
 	if s.authCfg != nil {
-		doc["authorizeEndpoint"] = "/authorize"
+		if s.servesAuthorizePage(r) {
+			doc["authorizeEndpoint"] = "/authorize"
+		}
 		doc["tokenEndpoint"] = "/token"
 	} else {
 		origin := s.humanOrigin(r)
@@ -134,12 +136,20 @@ func (s *Server) handleAuthorizeGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// A page that can be framed lets another site trick the user into approving.
+	w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'")
+	w.Header().Set("X-Frame-Options", "DENY")
 	_ = consentTmpl.Execute(w, cv)
 }
 
 // handleAuthorizePost consumes the consent decision: approve mints a
 // one-time code and redirects back to the app; deny redirects with an error.
+// A form that another origin made the browser send is refused.
 func (s *Server) handleAuthorizePost(w http.ResponseWriter, r *http.Request) {
+	if err := http.NewCrossOriginProtection().Check(r); err != nil {
+		writeError(w, http.StatusForbidden, "cross_origin", err.Error())
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid form body")
 		return
@@ -165,6 +175,7 @@ func (s *Server) handleAuthorizePost(w http.ResponseWriter, r *http.Request) {
 		s.writeMappedError(w, r, err)
 		return
 	}
+	code = pageCodePrefix + code
 	s.authCfg.Store.PutCode(code, cv.ClientID, cv.RedirectURI, cv.DatabaseID, cv.Capabilities)
 	q.Set("code", code)
 	redirect.RawQuery = q.Encode()
@@ -182,7 +193,12 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "unsupported grant_type: "+gt)
 		return
 	}
-	token, grant, err := s.authCfg.Store.ExchangeCode(r.PostForm.Get("code"), r.PostForm.Get("client_id"))
+	code := r.PostForm.Get("code")
+	if refusesPageCode(r, code) {
+		writeError(w, http.StatusForbidden, "loopback_host_required", "a code of the /authorize page is exchanged only on a loopback Host")
+		return
+	}
+	token, grant, err := s.authCfg.Store.ExchangeCode(code, r.PostForm.Get("client_id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_grant", err.Error())
 		return

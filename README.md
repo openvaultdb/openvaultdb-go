@@ -94,8 +94,10 @@ to inspect the private catalog.
 
 Authentication is off by default (local dev). Enable it with `ovdb serve --auth`:
 the owner token is taken from `--owner-token` / `$OVDB_OWNER_TOKEN` (or generated
-and printed), and apps obtain scoped tokens through the consent flow at
-`/authorize` + `/token` — see the Authentication section in [docs/api.md](docs/api.md).
+and printed). The owner issues scoped app tokens with `POST /v1/tokens`. A Go program that embeds
+`pkg/server` can also serve the consent flow (`/authorize` + `/token`) by stating its loopback
+listen address with `server.WithAuthorizePage`; without that option `/authorize` is off. See the
+Authentication section in [docs/api.md](docs/api.md).
 
 ### 4. Try the API
 

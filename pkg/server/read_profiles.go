@@ -28,7 +28,8 @@ func WithDatabaseReadProfiles(profiles map[string]ReadProfile) Option {
 	return func(s *Server) { s.readProfiles = maps.Clone(frozen) }
 }
 
-// NewChecked is New with startup validation of optional read profiles.
+// NewChecked is New with startup validation of optional read profiles and of
+// WithAuthorizePage.
 func NewChecked(version string, dbs map[string]*core.Database, opts ...Option) (*Server, error) {
 	s := New(version, dbs, opts...)
 	if s.providerProfileErr != nil {
@@ -42,6 +43,10 @@ func NewChecked(version string, dbs map[string]*core.Database, opts ...Option) (
 	if s.readProfileErr != nil {
 		s.CloseSnapshots()
 		return nil, s.readProfileErr
+	}
+	if s.authorizePageErr != nil {
+		s.CloseSnapshots()
+		return nil, s.authorizePageErr
 	}
 	return s, nil
 }
