@@ -182,8 +182,7 @@ production-hosting ready — no TLS, no rate limits, no audit log):
   enumerate databases; `/v1/status` redacts the
   database list for non-owners.
 - Remaining gaps for hosted use: no user identity (OIDC/passkeys per spec),
-  no refresh/rotation, the consent page can be framed by another site,
-  tokens transit in clear without TLS termination in front.
+  no refresh/rotation, tokens transit in clear without TLS termination in front.
 
 
 ## PostgreSQL engine (2026-07-09)

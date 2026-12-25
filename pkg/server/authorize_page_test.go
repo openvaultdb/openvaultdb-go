@@ -234,6 +234,18 @@ func TestAuthorizePage_LoopbackListenAddress(t *testing.T) {
 	})
 }
 
+func TestAuthorizePage_CannotBeFramed(t *testing.T) {
+	s, _ := consentFixture(t, server.WithAuthorizePage("127.0.0.1:6832"))
+	page := inProcess(s.Handler())(consentRequest(http.MethodGet, "http://127.0.0.1"))
+	_ = page.Body.Close()
+	if got := page.Header.Get("Content-Security-Policy"); got != "frame-ancestors 'none'" {
+		t.Errorf("Content-Security-Policy = %q", got)
+	}
+	if got := page.Header.Get("X-Frame-Options"); got != "DENY" {
+		t.Errorf("X-Frame-Options = %q", got)
+	}
+}
+
 func TestAuthorizePage_RefusedListenAddress(t *testing.T) {
 	for name, opts := range map[string][]server.Option{
 		"every IPv4 interface": {server.WithAuthorizePage("0.0.0.0:6832")},
