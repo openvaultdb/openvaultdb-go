@@ -141,7 +141,12 @@ func (s *Server) handleAuthorizeGet(w http.ResponseWriter, r *http.Request) {
 
 // handleAuthorizePost consumes the consent decision: approve mints a
 // one-time code and redirects back to the app; deny redirects with an error.
+// A form that another origin made the browser send is refused.
 func (s *Server) handleAuthorizePost(w http.ResponseWriter, r *http.Request) {
+	if err := http.NewCrossOriginProtection().Check(r); err != nil {
+		writeError(w, http.StatusForbidden, "cross_origin", err.Error())
+		return
+	}
 	if err := r.ParseForm(); err != nil {
 		writeError(w, http.StatusBadRequest, "bad_request", "invalid form body")
 		return
@@ -167,6 +172,7 @@ func (s *Server) handleAuthorizePost(w http.ResponseWriter, r *http.Request) {
 		s.writeMappedError(w, r, err)
 		return
 	}
+	code = pageCodePrefix + code
 	s.authCfg.Store.PutCode(code, cv.ClientID, cv.RedirectURI, cv.DatabaseID, cv.Capabilities)
 	q.Set("code", code)
 	redirect.RawQuery = q.Encode()
@@ -184,7 +190,12 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad_request", "unsupported grant_type: "+gt)
 		return
 	}
-	token, grant, err := s.authCfg.Store.ExchangeCode(r.PostForm.Get("code"), r.PostForm.Get("client_id"))
+	code := r.PostForm.Get("code")
+	if refusesPageCode(r, code) {
+		writeError(w, http.StatusForbidden, "loopback_host_required", "a code of the /authorize page is exchanged only on a loopback Host")
+		return
+	}
+	token, grant, err := s.authCfg.Store.ExchangeCode(code, r.PostForm.Get("client_id"))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_grant", err.Error())
 		return

@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -266,9 +267,9 @@ func TestAuthorizePage_RefusesForwardedRequests(t *testing.T) {
 	for name, change := range map[string]func(*http.Request){
 		"public Host":      func(r *http.Request) { r.Host = "vault.example" },
 		"Host with a port": func(r *http.Request) { r.Host = "192.168.1.10:6832" },
-		"Forwarded":        func(r *http.Request) { r.Header.Set("Forwarded", "for=203.0.113.7") },
-		"X-Forwarded-For":  func(r *http.Request) { r.Header.Set("X-Forwarded-For", "203.0.113.7") },
-		"X-Forwarded-Host": func(r *http.Request) { r.Header.Set("X-Forwarded-Host", "vault.example") },
+		"empty first value": func(r *http.Request) {
+			r.Header["X-Forwarded-For"] = []string{"", "203.0.113.7"}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			do := overNetwork(t, serveOn(t, s.Handler(), "127.0.0.1:0"))
@@ -277,6 +278,21 @@ func TestAuthorizePage_RefusesForwardedRequests(t *testing.T) {
 				return do(r)
 			})
 		})
+	}
+	// A header counts when it is there, whatever its value.
+	for _, header := range []string{
+		"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "X-Forwarded-Port", "x-forwarded-server",
+		"X-Real-IP", "Via", "CF-Connecting-IP",
+	} {
+		for _, value := range []string{"203.0.113.7", ""} {
+			t.Run(fmt.Sprintf("%s %q", header, value), func(t *testing.T) {
+				do := overNetwork(t, serveOn(t, s.Handler(), "127.0.0.1:0"))
+				assertNoConsent(t, func(r *http.Request) *http.Response {
+					r.Header.Set(header, value)
+					return do(r)
+				})
+			})
+		}
 	}
 	for name, local := range map[string]net.Addr{
 		"other interface": &net.TCPAddr{IP: net.IPv4(192, 168, 1, 10), Port: 6832},
@@ -288,5 +304,80 @@ func TestAuthorizePage_RefusesForwardedRequests(t *testing.T) {
 				return do(r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, local)))
 			})
 		})
+	}
+}
+
+// A page on another site, or on another port of localhost, can make the browser
+// send the approval form. The consent page itself and clients that are not
+// browsers can still approve.
+func TestAuthorizePage_ApprovalFromAnotherOrigin(t *testing.T) {
+	s, _ := consentFixture(t, server.WithAuthorizePage("127.0.0.1:6832"))
+	base := serveOn(t, s.Handler(), "127.0.0.1:0")
+	do := overNetwork(t, base)
+	for _, tt := range []struct {
+		name, header, value string
+		want                int
+	}{
+		{"cross-site", "Sec-Fetch-Site", "cross-site", http.StatusForbidden},
+		{"other port of localhost", "Sec-Fetch-Site", "same-site", http.StatusForbidden},
+		{"other origin in an old browser", "Origin", "https://evil.example", http.StatusForbidden},
+		{"the page itself", "Sec-Fetch-Site", "same-origin", http.StatusFound},
+		{"the page itself in an old browser", "Origin", base, http.StatusFound},
+		{"not a browser", "Accept", "*/*", http.StatusFound},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			r := consentRequest(http.MethodPost, "http://127.0.0.1")
+			r.Header.Set(tt.header, tt.value)
+			resp := do(r)
+			_ = resp.Body.Close()
+			if resp.StatusCode != tt.want || strings.Contains(resp.Header.Get("Location"), "code=") != (tt.want == http.StatusFound) {
+				t.Errorf("status %d, Location %q, want %d", resp.StatusCode, resp.Header.Get("Location"), tt.want)
+			}
+		})
+	}
+	// An app on another site sends the person to the page with a link.
+	r := consentRequest(http.MethodGet, "http://127.0.0.1")
+	r.Header.Set("Sec-Fetch-Site", "cross-site")
+	if resp := do(r); resp.StatusCode != http.StatusOK {
+		t.Errorf("link from another site: %d", resp.StatusCode)
+	}
+}
+
+// A code of the page is worth a token, so it is exchanged only on a loopback
+// Host, as DNS rebinding sends its own. The refusal does not spend the code, and
+// codes that an embedder issues itself are not affected.
+func TestAuthorizePage_CodeIsExchangedOnLoopbackHostOnly(t *testing.T) {
+	s, store := consentFixture(t, server.WithAuthorizePage("127.0.0.1:6832"))
+	do := overNetwork(t, serveOn(t, s.Handler(), "127.0.0.1:0"))
+	exchange := func(code, host string) int {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/token",
+			strings.NewReader(url.Values{"code": {code}, "client_id": {"app"}}.Encode()))
+		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		r.Host = host
+		resp := do(r)
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	decision := do(consentRequest(http.MethodPost, "http://127.0.0.1"))
+	_ = decision.Body.Close()
+	location, err := url.Parse(decision.Header.Get("Location"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := location.Query().Get("code")
+	if status := exchange(code, "rebound.example"); status != http.StatusForbidden {
+		t.Errorf("page code on a public Host: %d", status)
+	}
+	if status := exchange(code, "localhost:6832"); status != http.StatusOK {
+		t.Errorf("page code on a loopback Host: %d", status)
+	}
+	caps, err := auth.ParseCapabilities("records:read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.PutCode("embedder-code", "app", "http://localhost:1/cb", "dev", caps)
+	if status := exchange("embedder-code", "vault.example"); status != http.StatusOK {
+		t.Errorf("embedder code on a public Host: %d", status)
 	}
 }

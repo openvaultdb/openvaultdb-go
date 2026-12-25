@@ -167,8 +167,14 @@ production-hosting ready — no TLS, no rate limits, no audit log):
   so the grants file never contains usable credentials.
 - The consent page approves without signing anyone in, so it is served only when
   the embedding program states a loopback listen address, and never for a request
-  that is visibly forwarded. A reverse proxy on the same machine that sends
-  neither its public `Host` nor a forwarding header cannot be detected.
+  that is visibly forwarded. A reverse proxy that adds no forwarding header
+  cannot be detected, whether it sends a loopback `Host` of its own or keeps the
+  `Host` of the client, who can send `localhost`: do not enable the page behind
+  a proxy.
+- An approval that another origin made the browser send is refused, and a code of
+  the page is exchanged at `/token` only on a loopback `Host`, so that a site
+  which rebinds its DNS name to this machine cannot redeem it. Codes and tokens
+  issued in another way do not have this rule.
 - Capabilities follow the spec taxonomy with optional collection scoping;
   a collection-scoped grant is checked against every collection a TugQL
   document reads (the root, each join, each subquery), and the request is a
@@ -176,7 +182,7 @@ production-hosting ready — no TLS, no rate limits, no audit log):
   enumerate databases; `/v1/status` redacts the
   database list for non-owners.
 - Remaining gaps for hosted use: no user identity (OIDC/passkeys per spec),
-  no refresh/rotation, consent page has no CSRF protection (dev-only flow),
+  no refresh/rotation, the consent page can be framed by another site,
   tokens transit in clear without TLS termination in front.
 
 

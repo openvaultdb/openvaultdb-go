@@ -68,7 +68,7 @@ Shipped as `ovdb serve --auth`: owner bearer token (env/flag/generated) plus an
 OAuth-style connect flow (consent page → one-time code → scoped app token).
 Capability grants follow the spec taxonomy (`records:read` etc.) with optional
 collection scoping and persist with SHA-256 token hashes. Follow-ups: OIDC and
-passkeys per the auth spec, refresh/rotation, CSRF protection on the consent form.
+passkeys per the auth spec, refresh/rotation.
 
 ### Token admin API + revocation — done (2026-07-09)
 
@@ -82,7 +82,7 @@ extended: `id`, `label`, `revokedAt` fields added with full backward
 compatibility — existing `ovdb-auth.json` files without these fields load
 correctly (missing IDs are synthesized from the token hash prefix). Zero
 `expiresAt` now means "never expires" (admin-created tokens). Follow-ups:
-OIDC and passkeys, refresh/rotation, CSRF protection on the consent form.
+OIDC and passkeys, refresh/rotation.
 
 ### Dynamic database provisioning — done (2026-07-09)
 

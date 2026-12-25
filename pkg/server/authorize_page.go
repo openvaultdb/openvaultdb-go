@@ -21,13 +21,15 @@ const authorizePageRule = "the /authorize page approves access without signing a
 // WithPublicOrigin that is not loopback.
 //
 // A handler is not told where it is served, so the page is off without this
-// option. When the address is refused, NewChecked returns the reason, while New
-// leaves the page off and serves everything else. The option has no effect
-// without WithAuth, and /token and /v1/tokens do not depend on it.
+// option. When the address is refused, NewChecked returns the reason, with or
+// without WithAuth, while New leaves the page off and serves everything else.
+// Without WithAuth there is no /authorize to serve. /token and /v1/tokens work
+// without this option.
 //
-// A request that a proxy visibly forwarded is refused too. A proxy that sends
-// neither its public Host nor a forwarding header cannot be told from a local
-// client: do not pass this option to a server behind one.
+// A request that a proxy visibly forwarded is refused too. A proxy that adds no
+// forwarding header cannot be told from a local client: it either sends a
+// loopback Host of its own or keeps the Host of the client, who can send
+// localhost. Do not pass this option to a server behind a proxy.
 func WithAuthorizePage(listenAddr string) Option {
 	return func(s *Server) {
 		s.authorizePage = true
@@ -61,12 +63,38 @@ func (s *Server) servesAuthorizePage(r *http.Request) bool {
 	if local, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok && !isLoopbackAddr(local.String()) {
 		return false
 	}
-	for _, name := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host"} {
-		if r.Header.Get(name) != "" {
+	for name := range r.Header {
+		if isForwardingHeader(name) {
 			return false
 		}
 	}
+	return hasLoopbackHost(r)
+}
+
+// isForwardingHeader reports whether proxies add the header name. Its presence
+// counts, not its value, which the client may have sent.
+func isForwardingHeader(name string) bool {
+	name = strings.ToLower(name)
+	switch name {
+	case "forwarded", "via", "x-real-ip", "cf-connecting-ip":
+		return true
+	}
+	return strings.HasPrefix(name, "x-forwarded-")
+}
+
+// hasLoopbackHost reports whether r was sent to a loopback name of this machine,
+// or by an embedder that names no Host.
+func hasLoopbackHost(r *http.Request) bool {
 	return r.Host == "" || isLoopbackHost((&url.URL{Host: r.Host}).Hostname())
+}
+
+// pageCodePrefix marks a code that the page issued, for refusesPageCode.
+const pageCodePrefix = "page_"
+
+// refusesPageCode reports whether r exchanges a code of the page on a Host that is
+// not loopback, as a site does that has rebound its DNS name to this machine.
+func refusesPageCode(r *http.Request, code string) bool {
+	return strings.HasPrefix(code, pageCodePrefix) && !hasLoopbackHost(r)
 }
 
 // authorizePageOnly guards a handler of the page.
